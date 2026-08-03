@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZBE Madrid Sur · Buscador y aviso GPS</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;600;700&family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --asfalto:#15171B; --asfalto-2:#1D2126; --asfalto-3:#262B31;
+  --linea:#EDEAE3; --linea-dim:#9AA1A9;
+  --rojo:#D6252B; --rojo-oscuro:#8E181C;
+  --verde:#00A05A; --verde-oscuro:#0A5C38;
+  --ambar:#F2B705; --azul:#2E6FD9;
+  --radio:14px; --sombra:0 8px 28px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--asfalto);color:var(--linea);
+  font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;
+  padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3,.disp{font-family:"Archivo Narrow",system-ui,sans-serif;font-weight:700;margin:0}
+button,input,select{font-family:inherit;font-size:inherit}
+a{color:var(--azul)}
+
+.doble-linea{height:9px;width:100%;
+  background:linear-gradient(var(--rojo),var(--rojo)) 0 0/100% 3px no-repeat,
+             linear-gradient(var(--rojo),var(--rojo)) 0 6px/100% 3px no-repeat}
+.doble-linea.verde{background:linear-gradient(var(--verde),var(--verde)) 0 0/100% 3px no-repeat,
+             linear-gradient(var(--verde),var(--verde)) 0 6px/100% 3px no-repeat}
+
+header{position:sticky;top:0;z-index:900;background:rgba(21,23,27,.95);backdrop-filter:blur(10px);border-bottom:1px solid #000}
+.marca{display:flex;align-items:center;gap:10px;padding:12px 16px 10px}
+.placa{flex:none;width:38px;height:38px;border-radius:50%;border:4px solid var(--rojo);background:#fff;color:#111;
+  display:grid;place-items:center;font-family:"Archivo Narrow",sans-serif;font-weight:700;font-size:11px}
+.marca h1{font-size:19px;text-transform:uppercase;letter-spacing:.04em;line-height:1.05}
+.marca p{margin:1px 0 0;font-size:11.5px;color:var(--linea-dim);letter-spacing:.06em;text-transform:uppercase}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #0c0e11}
+nav button{background:none;border:0;color:var(--linea-dim);padding:11px 4px 10px;cursor:pointer;
+  font-family:"Archivo Narrow",sans-serif;font-weight:600;font-size:13.5px;text-transform:uppercase;letter-spacing:.06em;
+  border-bottom:3px solid transparent;transition:color .15s,border-color .15s}
+nav button[aria-selected="true"]{color:var(--linea);border-bottom-color:var(--rojo)}
+nav button:focus-visible{outline:2px solid var(--azul);outline-offset:-2px}
+
+main{padding:16px 14px 40px;max-width:720px;margin:0 auto}
+section[hidden]{display:none}
+
+.card{background:var(--asfalto-2);border:1px solid #0e1013;border-radius:var(--radio);overflow:hidden;box-shadow:var(--sombra);margin-bottom:14px}
+.card .pad{padding:14px}
+.eyebrow{font-family:"Archivo Narrow",sans-serif;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--linea-dim);margin:0 0 6px}
+
+.buscador{display:flex;gap:8px}
+.campo{position:relative;flex:1}
+.campo input{width:100%;padding:13px 12px;border-radius:11px;border:1px solid #3A424B;background:var(--asfalto-3);color:var(--linea)}
+.campo input:focus{outline:none;border-color:var(--linea-dim)}
+.btn{border:0;border-radius:11px;padding:13px 16px;cursor:pointer;font-weight:600;background:var(--linea);color:#15171B}
+.btn:active{transform:translateY(1px)}
+.btn.sec{background:var(--asfalto-3);color:var(--linea);border:1px solid #3A424B}
+.btn.rojo{background:var(--rojo);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.btn-fila{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+.btn-fila .btn{flex:1;min-width:130px;font-size:14px;padding:11px 12px}
+
+.sugerencias{list-style:none;margin:6px 0 0;padding:0;max-height:260px;overflow:auto;border-radius:11px;border:1px solid #3A424B;background:var(--asfalto-3)}
+.sugerencias:empty{display:none}
+.sugerencias li{padding:11px 12px;cursor:pointer;border-bottom:1px solid #2E353D;font-size:14px}
+.sugerencias li:last-child{border-bottom:0}
+.sugerencias li:hover{background:#333B44}
+.sugerencias small{display:block;color:var(--linea-dim);font-size:12px}
+
+.veredicto{border-radius:var(--radio);overflow:hidden;box-shadow:var(--sombra);margin-bottom:14px;border:1px solid #0e1013}
+.veredicto .cabeza{padding:16px 14px}
+.veredicto.dentro .cabeza{background:linear-gradient(160deg,var(--rojo),var(--rojo-oscuro))}
+.veredicto.fuera  .cabeza{background:linear-gradient(160deg,var(--verde),var(--verde-oscuro))}
+.veredicto.duda   .cabeza{background:linear-gradient(160deg,#C99400,#7A5A00)}
+.veredicto .estado{font-family:"Archivo Narrow",sans-serif;font-size:27px;line-height:1.05;text-transform:uppercase;color:#fff}
+.veredicto .sub{color:rgba(255,255,255,.9);font-size:13.5px;margin-top:4px}
+.veredicto .cuerpo{background:var(--asfalto-2);padding:14px}
+.dato{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #2A3038;font-size:14px}
+.dato:last-child{border-bottom:0}
+.dato span:first-child{color:var(--linea-dim);flex:none}
+.dato span:last-child{text-align:right;font-weight:500}
+
+.mapa{height:420px;height:60vh;min-height:320px;border-radius:var(--radio);overflow:hidden;border:1px solid #0e1013;background:#0F1114;position:relative}
+#mapaGps{height:260px;height:38vh;min-height:220px}
+.leaflet-container{background:#0F1114}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.7)}
+.leaflet-popup-content-wrapper{background:var(--asfalto-2);color:var(--linea);border-radius:10px}
+.leaflet-popup-tip{background:var(--asfalto-2)}
+.leaflet-popup-content{margin:12px 14px;font-size:13.5px}
+.leaflet-popup-content b{font-family:"Archivo Narrow",sans-serif;font-size:16px}
+.leaflet-control-attribution{background:rgba(21,23,27,.8)!important;color:#7B838C!important}
+.leaflet-control-attribution a{color:#9AA1A9!important}
+.leyenda{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12.5px;color:var(--linea-dim)}
+.leyenda i{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+.sin-mapa{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--linea-dim);font-size:13.5px;z-index:5}
+
+.chip-geo{display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:6px 11px;border-radius:99px;
+  background:var(--asfalto-3);border:1px solid #3A424B;color:var(--linea-dim);margin-bottom:10px}
+.chip-geo b{color:var(--linea);font-weight:600}
+.punto{width:8px;height:8px;border-radius:50%;background:var(--linea-dim);flex:none}
+.punto.ok{background:var(--verde)}
+.punto.parcial{background:var(--ambar)}
+.punto.malo{background:var(--rojo)}
+.fuente{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:99px;font-weight:600;white-space:nowrap;margin-left:6px}
+.fuente.osm{background:rgba(0,160,90,.16);color:#4FD69B;border:1px solid rgba(0,160,90,.45)}
+.fuente.aprox{background:rgba(242,183,5,.14);color:var(--ambar);border:1px solid rgba(242,183,5,.4)}
+
+.gps-banner{border-radius:var(--radio);overflow:hidden;border:1px solid #0e1013;box-shadow:var(--sombra);margin-bottom:12px}
+.gps-banner .cabeza{padding:20px 16px;transition:background .3s}
+.gps-banner.off .cabeza{background:var(--asfalto-3)}
+.gps-banner.fuera .cabeza{background:linear-gradient(160deg,var(--verde),var(--verde-oscuro))}
+.gps-banner.cerca .cabeza{background:linear-gradient(160deg,#C99400,#7A5A00)}
+.gps-banner.dentro .cabeza{background:linear-gradient(160deg,var(--rojo),var(--rojo-oscuro))}
+.gps-banner.dentro.parpadeo .cabeza{animation:parpadeo 1s ease-in-out 4}
+@keyframes parpadeo{0%,100%{filter:brightness(1)}50%{filter:brightness(1.75)}}
+.gps-estado{font-family:"Archivo Narrow",sans-serif;font-size:32px;line-height:1;text-transform:uppercase;color:#fff}
+.gps-zona{color:rgba(255,255,255,.92);font-size:15px;margin-top:6px;font-weight:500}
+.gps-metrica{color:rgba(255,255,255,.78);font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
+.gps-cuerpo{background:var(--asfalto-2);padding:12px 14px}
+.switch{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid #2A3038;font-size:14px}
+.switch:last-child{border-bottom:0}
+.switch input{width:20px;height:20px;accent-color:var(--rojo)}
+.registro{list-style:none;margin:0;padding:0;font-size:13px}
+.registro li{padding:7px 0;border-bottom:1px solid #2A3038;display:flex;gap:9px}
+.registro li:last-child{border-bottom:0}
+.registro time{color:var(--linea-dim);font-variant-numeric:tabular-nums;flex:none}
+.vacio{color:var(--linea-dim);font-size:13.5px;margin:0}
+
+.muni{border-bottom:1px solid #2A3038}
+.muni:last-child{border-bottom:0}
+.muni-cab{width:100%;text-align:left;background:none;border:0;color:var(--linea);padding:13px 14px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.muni-cab .nom{flex:1;font-family:"Archivo Narrow",sans-serif;font-size:17px;font-weight:600}
+.pill{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;border-radius:99px;font-weight:600;white-space:nowrap}
+.pill.activa{background:rgba(214,37,43,.16);color:#FF7B7F;border:1px solid rgba(214,37,43,.45)}
+.pill.aviso{background:rgba(242,183,5,.14);color:var(--ambar);border:1px solid rgba(242,183,5,.4)}
+.pill.tramite{background:#2B323A;color:var(--linea-dim);border:1px solid #3A424B}
+.muni-det{padding:0 14px 14px;font-size:13.5px;color:#C9CED4}
+.muni-det[hidden]{display:none}
+.muni-det p{margin:0 0 8px}
+.muni-det strong{color:var(--linea)}
+.chevron{color:var(--linea-dim);font-size:12px;transition:transform .2s}
+.muni-cab[aria-expanded="true"] .chevron{transform:rotate(90deg)}
+
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid #2A3038}
+th{font-family:"Archivo Narrow",sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--linea-dim);font-weight:600}
+td:first-child{font-weight:600;white-space:nowrap}
+.et{display:inline-block;width:22px;height:22px;border-radius:50%;line-height:22px;text-align:center;font-size:11px;font-weight:700;color:#fff;margin-right:7px;vertical-align:-5px}
+.et.cero{background:linear-gradient(135deg,#0A62B0 50%,#1EA0DC 50%)}
+.et.eco{background:linear-gradient(135deg,#0A62B0 50%,#00A05A 50%)}
+.et.c{background:#00A05A}
+.et.b{background:#F2B705;color:#111}
+.et.a{background:#4A525B}
+
+.aviso-legal{font-size:12px;color:var(--linea-dim);line-height:1.55;border-left:3px solid var(--ambar);padding-left:11px;margin:18px 0 0}
+.msg{font-size:13.5px;padding:11px 13px;border-radius:11px;background:var(--asfalto-3);border:1px solid #3A424B;margin-top:10px}
+.msg.error{border-color:rgba(214,37,43,.5);color:#FF9B9E}
+.cargando{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:giro .7s linear infinite;vertical-align:-2px;margin-right:7px}
+@keyframes giro{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="marca">
+    <div class="placa">ZBE</div>
+    <div>
+      <h1>¿Entro o no entro?</h1>
+      <p>Zonas de Bajas Emisiones · Comunidad de Madrid</p>
+    </div>
+  </div>
+  <div class="doble-linea" aria-hidden="true"></div>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="buscar">Buscar</button>
+    <button role="tab" aria-selected="false" data-tab="mapa">Mapa</button>
+    <button role="tab" aria-selected="false" data-tab="gps">GPS</button>
+    <button role="tab" aria-selected="false" data-tab="info">Normas</button>
+  </nav>
+</header>
+
+<main>
+
+<section id="tab-buscar">
+  <div class="card">
+    <div class="pad">
+      <div class="chip-geo" id="chipGeo"><span class="punto"></span><span>Cargando contornos oficiales…</span></div>
+      <p class="eyebrow">Comprobar una dirección</p>
+      <div class="buscador">
+        <div class="campo"><input id="q" type="search" autocomplete="off" placeholder="Calle Madrid, Getafe" aria-label="Calle y municipio"></div>
+        <button class="btn" id="btnBuscar">Ver</button>
+      </div>
+      <ul class="sugerencias" id="sug" role="listbox"></ul>
+      <div class="btn-fila">
+        <button class="btn sec" id="btnAqui">Usar mi ubicación</button>
+        <button class="btn sec" id="btnGetafe">Centro de Getafe</button>
+      </div>
+      <div id="msgBuscar"></div>
+    </div>
+  </div>
+  <div id="resultado"></div>
+  <div class="card">
+    <div class="pad">
+      <p class="eyebrow">Calles del perímetro más consultadas</p>
+      <div id="atajos" style="display:flex;flex-wrap:wrap;gap:7px"></div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-mapa" hidden>
+  <div class="card">
+    <div class="pad" style="padding-bottom:10px">
+      <div class="chip-geo" id="chipGeo2"><span class="punto"></span><span>Cargando…</span></div>
+      <div class="mapa" id="mapaPrincipal"></div>
+      <div class="leyenda">
+        <span><i style="background:#D6252B"></i>ZBE activa con multas</span>
+        <span><i style="background:#F2B705"></i>Especial protección</span>
+        <span><i style="background:#6B7480"></i>En trámite</span>
+      </div>
+      <div class="btn-fila">
+        <button class="btn sec" id="btnRecargar">Recargar contornos de OSM</button>
+      </div>
+    </div>
+  </div>
+  <p class="aviso-legal">Los contornos verdes vienen de OpenStreetMap, donde las ZBE se mapean con la etiqueta <code>boundary=low_emission_zone</code> a partir de los planos municipales. Los ámbar son trazados míos aproximados, solo para las zonas que todavía nadie ha mapeado. El límite bueno siempre es la señal vertical en la calle.</p>
+</section>
+
+<section id="tab-gps" hidden>
+  <div class="gps-banner off" id="gpsBanner">
+    <div class="cabeza">
+      <div class="gps-estado" id="gpsEstado">GPS apagado</div>
+      <div class="gps-zona" id="gpsZona">Pulsa «Empezar a vigilar» antes de arrancar.</div>
+      <div class="gps-metrica" id="gpsMetrica"></div>
+    </div>
+    <div class="doble-linea" aria-hidden="true"></div>
+    <div class="gps-cuerpo">
+      <div class="btn-fila" style="margin-top:0">
+        <button class="btn rojo" id="btnGps">Empezar a vigilar</button>
+        <button class="btn sec" id="btnCentrar" disabled>Centrar mapa</button>
+      </div>
+      <div id="msgGps"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="pad" style="padding-bottom:10px">
+      <div class="mapa" id="mapaGps"></div>
+      <p class="vacio" style="margin-top:9px">Toca el mapa para simular una posición y probar los avisos sin conducir.</p>
+    </div>
+  </div>
+  <div class="card">
+    <div class="pad">
+      <p class="eyebrow">Avisos</p>
+      <label class="switch"><span>Pitido al entrar en una ZBE</span><input type="checkbox" id="optSonido" checked></label>
+      <label class="switch"><span>Vibración</span><input type="checkbox" id="optVibrar" checked></label>
+      <label class="switch"><span>Avisar a 300 m del límite</span><input type="checkbox" id="optCerca" checked></label>
+      <label class="switch"><span>Mantener pantalla encendida</span><input type="checkbox" id="optPantalla"></label>
+    </div>
+  </div>
+  <div class="card">
+    <div class="pad">
+      <p class="eyebrow">Cruces de límite en este trayecto</p>
+      <ul class="registro" id="registro"></ul>
+      <p class="vacio" id="registroVacio">Todavía no has cruzado ningún límite.</p>
+    </div>
+  </div>
+</section>
+
+<section id="tab-info" hidden>
+  <div class="card">
+    <div class="pad">
+      <p class="eyebrow">Tu etiqueta manda</p>
+      <table>
+        <thead><tr><th>Etiqueta</th><th>Qué es</th><th>Situación general</th></tr></thead>
+        <tbody>
+          <tr><td><span class="et cero">0</span>Cero</td><td>Eléctrico, PHEV &gt;40 km, pila de combustible</td><td>Entra en todas</td></tr>
+          <tr><td><span class="et eco">E</span>ECO</td><td>Híbrido, GLP, GNC</td><td>Entra en todas</td></tr>
+          <tr><td><span class="et c">C</span>C</td><td>Gasolina desde 2006, diésel desde 2014</td><td>Entra, con calendario a futuro</td></tr>
+          <tr><td><span class="et b">B</span>B</td><td>Gasolina desde 2001, diésel desde 2006</td><td>Fuera de las ZBEDEP de Madrid salvo parking</td></tr>
+          <tr><td><span class="et a">A</span>Sin</td><td>Gasolina antes de 2001, diésel antes de 2006</td><td>Restringido casi en todas partes</td></tr>
+        </tbody>
+      </table>
+      <p class="vacio" style="margin-top:11px">Los residentes con el coche de alta en el IVTM del propio municipio suelen tener barra libre aunque no tengan etiqueta. Es la excepción más importante y aplica en Getafe, Parla y Madrid.</p>
+    </div>
+  </div>
+  <div class="card">
+    <p class="eyebrow" style="padding:14px 14px 0;margin:0">Municipios obligados por la Ley 7/2021</p>
+    <div id="listaMunicipios"></div>
+  </div>
+  <p class="aviso-legal">Datos de las webs municipales y del portal de ZBE de la Comunidad de Madrid, situación conocida a mediados de 2026. Las ordenanzas cambian a menudo y varios municipios del sur siguen en trámite. Antes de jugarte 200 €, confirma en la web de tu ayuntamiento.</p>
+</section>
+
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ============================================================
+   1. METADATOS DE CADA ZONA
+   El polígono "aprox" solo se usa si OSM no tiene la zona.
+   ============================================================ */
+const ZONAS = [
+ {id:'getafe', nombre:'Getafe', zona:'ZBE Getafe', comarca:'Sur', estado:'activa',
+  osm:/getafe/i,
+  desde:'27 de enero de 2025', area:'Poco más de 1 km², casco histórico',
+  perimetro:'Calle Ilustración, calle Madrid, avenida Juan de la Cierva, M-406, calle Toledo, calle Sur, calle Ferrocarril y paseo de la Estación. Estas calles del perímetro se circulan libremente.',
+  reglas:'2025-2027: entran B, C, ECO y 0. En 2028 la B solo si vas a un parking adherido. Sin etiqueta solo residentes de la ZBE o coches de alta en el IVTM de Getafe con etiqueta.',
+  multa:'200 €, +30 % por reincidencia. 120 cámaras leen matrículas.',
+  web:'https://zbe.getafe.es', color:'#D6252B',
+  aprox:[[40.3135,-3.7360],[40.3128,-3.7275],[40.3085,-3.7245],[40.3030,-3.7255],[40.3005,-3.7315],[40.3020,-3.7395],[40.3080,-3.7405]],
+  calles:['Calle Madrid','Calle Ilustración','Avenida Juan de la Cierva','Paseo de la Estación','Calle Ferrocarril','Calle Toledo','Plaza de la Constitución','Calle Ricardo de la Vega']},
+
+ {id:'parla', nombre:'Parla', zona:'ZBE Parla', comarca:'Sur', estado:'activa',
+  osm:/parla/i,
+  desde:'2025', area:'3,55 km², la más extensa del sur',
+  perimetro:'Avenida de las Lagunas, M-408, avenida del Leguario, calle Julio Romero de Torres, calle Picasso, prolongación de Cuenca y avenida de América.',
+  reglas:'Restricción 24 h todo el año a coches sin distintivo. Residentes: sin etiqueta hasta finales de 2029. No residentes: B hasta 2028, C hasta 2034, ECO hasta 2039.',
+  multa:'200 €. Dentro hay además una APR de aparcamiento residencial de 1,46 km².',
+  web:'https://www.parla.es', color:'#D6252B',
+  aprox:[[40.2480,-3.7760],[40.2470,-3.7590],[40.2350,-3.7550],[40.2280,-3.7640],[40.2300,-3.7790]],
+  calles:['Avenida de las Lagunas','Calle Pintor Picasso','Avenida del Leguario','Calle de Cuenca','Calle de Getafe','Calle Real']},
+
+ {id:'fuenlabrada', nombre:'Fuenlabrada', zona:'ZBE Fuenlabrada', comarca:'Sur', estado:'activa',
+  osm:/fuenlabrada/i,
+  desde:'Julio 2024, multas desde el 12 de enero de 2025', area:'Unos 1,1 km²',
+  perimetro:'Perímetro interior entre las calles Grecia, Luis Sauquillo, Extremadura, Fuente, Aldehuela, Olivar, Francisco Javier Sauquillo, Leganés y Málaga, más la zona de la vía férrea entre Grecia y Málaga.',
+  reglas:'Solo acceden vehículos con distintivo. El objetivo es cortar el tráfico de paso sin etiqueta por Luis Sauquillo y Leganés.',
+  multa:'200 €.', web:'https://www.ayto-fuenlabrada.es', color:'#D6252B',
+  aprox:[[40.2895,-3.7990],[40.2890,-3.7890],[40.2840,-3.7855],[40.2790,-3.7900],[40.2800,-3.8000]],
+  calles:['Calle Luis Sauquillo','Calle de Leganés','Calle Grecia','Calle Extremadura','Calle Málaga','Calle del Olivar']},
+
+ {id:'mostoles', nombre:'Móstoles', zona:'ZBE Móstoles (Área 20)', comarca:'Sur', estado:'activa',
+  osm:/m[oó]stoles/i,
+  desde:'Enero de 2024', area:'Almendra central',
+  perimetro:'Calle del Cristo, calle Juan XXIII, calle Reyes Católicos, calle Independencia, calle Ricardo Médem y calle Andrés Torrejón.',
+  reglas:'Aprovecha el Área 20 que ya existía desde 2013. Limita el acceso a coches sin etiqueta y mantiene el límite de 20 km/h.',
+  multa:'200 €.', web:'https://www.mostoles.es', color:'#D6252B',
+  aprox:[[40.3245,-3.8680],[40.3245,-3.8620],[40.3210,-3.8605],[40.3185,-3.8645],[40.3200,-3.8695]],
+  calles:['Calle del Cristo','Calle Juan XXIII','Calle Reyes Católicos','Calle Independencia','Calle Ricardo Médem','Calle Andrés Torrejón']},
+
+ {id:'alcorcon', nombre:'Alcorcón', zona:'ZBE Alcorcón', comarca:'Sur', estado:'aviso',
+  osm:/alcorc[oó]n/i,
+  desde:'Calendario municipal', area:'Unas 105 hectáreas',
+  perimetro:'Calles Los Cantos, Cáceres, Cisneros, Robles, avenida de Móstoles, avenida de Leganés y avenida Alcalde José Aranda.',
+  reglas:'Nace como ampliación de la zona peatonal con fondos Next Generation. Confirma el régimen sancionador en la ordenanza antes de entrar sin etiqueta.',
+  multa:'Consultar ordenanza municipal.', web:'https://www.ayto-alcorcon.es', color:'#F2B705',
+  aprox:[[40.3520,-3.8290],[40.3515,-3.8200],[40.3465,-3.8180],[40.3435,-3.8250],[40.3470,-3.8310]],
+  calles:['Avenida de Móstoles','Avenida de Leganés','Avenida Alcalde José Aranda','Calle Los Cantos','Calle Cisneros']},
+
+ {id:'leganes', nombre:'Leganés', zona:'ZBE Leganés', comarca:'Sur', estado:'tramite',
+  osm:/legan[eé]s/i,
+  desde:'Sin fecha firme de sanciones', area:'Prevista pequeña: casco antiguo y calles peatonalizadas',
+  perimetro:'El ayuntamiento ha anunciado que se limitará al casco antiguo y a las calles ya peatonalizadas de la almendra central. Perímetro exacto pendiente de ordenanza.',
+  reglas:'Hoy funciona como zona pacificada, no como ZBE sancionadora.',
+  multa:'Pendiente.', web:'https://www.leganes.org', color:'#6B7480',
+  aprox:[[40.3300,-3.7665],[40.3302,-3.7598],[40.3258,-3.7590],[40.3252,-3.7662]],
+  calles:['Calle Real','Plaza de España','Calle Sagunto']},
+
+ {id:'centro', nombre:'Madrid · Distrito Centro', zona:'ZBEDEP Distrito Centro', comarca:'Capital', estado:'activa',
+  osm:/(distrito centro|madrid central)/i,
+  desde:'Heredera de Madrid Central', area:'La almendra histórica',
+  perimetro:'Alberto Aguilera, Carranza, Sagasta, Génova, plaza de Colón, paseo de Recoletos, paseo del Prado, Atocha, ronda de Atocha, ronda de Valencia, ronda de Toledo, Gran Vía de San Francisco, Bailén, plaza de España y Princesa.',
+  reglas:'Especial protección. Con B o C solo entras si vas directo a un aparcamiento, eres residente o te invita un residente. Cero y ECO libres.',
+  multa:'200 €.', web:'https://www.madrid.es', color:'#F2B705',
+  aprox:[[40.4235,-3.7124],[40.4300,-3.7135],[40.4290,-3.7040],[40.4275,-3.6960],[40.4260,-3.6900],[40.4190,-3.6925],[40.4155,-3.6935],[40.4080,-3.6920],[40.4055,-3.7010],[40.4045,-3.7060],[40.4062,-3.7115],[40.4090,-3.7150],[40.4145,-3.7145],[40.4185,-3.7135]],
+  calles:['Gran Vía','Calle Mayor','Calle de Atocha','Puerta del Sol','Calle Fuencarral','Calle Bailén']},
+
+ {id:'eliptica', nombre:'Madrid · Plaza Elíptica', zona:'ZBEDEP Plaza Elíptica', comarca:'Capital', estado:'activa',
+  osm:/el[ií]ptica/i,
+  desde:'Activa', area:'Entorno de Plaza Elíptica, entre Usera y Carabanchel',
+  perimetro:'Calle Faro, avenida de Abrantes, calle Portalegre, avenida de Oporto, travesía de Antonia Lancha, calle Santa Lucrecia, calle Antonio Leyva, calle de Arlanza y el lateral del paseo de Santa María de la Cabeza.',
+  reglas:'Especial protección con control reforzado. Restricción a vehículos sin distintivo y limitaciones para B fuera de parking.',
+  multa:'200 €.', web:'https://www.madrid.es', color:'#F2B705',
+  aprox:[[40.3925,-3.7175],[40.3900,-3.7095],[40.3855,-3.7085],[40.3820,-3.7130],[40.3830,-3.7220],[40.3880,-3.7235]],
+  calles:['Avenida de Oporto','Avenida de Abrantes','Paseo de Santa María de la Cabeza']},
+
+ {id:'madrid', nombre:'Madrid capital', zona:'Madrid ZBE (todo el municipio)', comarca:'Capital', estado:'activa',
+  osm:null, muni:'Madrid',
+  desde:'Todo el término municipal es ZBE desde el 1 de enero de 2025', area:'Término municipal completo',
+  perimetro:'Todas las vías públicas del municipio. Se puede atravesar el término por M-40, M-45, M-50 y las radiales hasta el límite de la M-40.',
+  reglas:'Los coches sin etiqueta tienen prohibido circular, con un régimen transitorio de la Ordenanza 2/2026 que desde el 7 de abril de 2026 permite circular a vehículos A domiciliados en Madrid y de alta en el IVTM mientras no se superen los límites de NO2.',
+  multa:'200 €, cámaras automáticas.', web:'https://www.madrid.es',
+  color:'#D6252B', peso:1.4, relleno:.08, calles:[]},
+
+ {id:'torrejon', nombre:'Torrejón de Ardoz', zona:'ZBE Torrejón', comarca:'Este', estado:'activa',
+  osm:/torrej[oó]n/i,
+  desde:'Activa', area:'Centro urbano',
+  perimetro:'Avenida Virgen de Loreto, avenida de la Constitución, avenida de las Fronteras y calle Madrid.',
+  reglas:'Restricción de acceso a vehículos sin distintivo ambiental.',
+  multa:'200 €.', web:'https://www.ayto-torrejon.es', color:'#D6252B',
+  aprox:[[40.4600,-3.4850],[40.4595,-3.4730],[40.4530,-3.4720],[40.4520,-3.4840]],
+  calles:['Avenida Virgen de Loreto','Avenida de la Constitución','Avenida de las Fronteras']}
+];
+
+const PENDIENTES=[
+ {n:'Pinto',c:'Sur',e:'tramite',t:'Obligado por la Ley 7/2021. Sin ZBE sancionadora publicada.'},
+ {n:'Valdemoro',c:'Sur',e:'tramite',t:'En trámite. Consulta el PMUS municipal.'},
+ {n:'Aranjuez',c:'Sur',e:'tramite',t:'En trámite, previsiblemente en el casco histórico protegido.'},
+ {n:'Rivas-Vaciamadrid',c:'Este',e:'tramite',t:'En trámite.'},
+ {n:'Arganda del Rey',c:'Este',e:'tramite',t:'Pendiente.'},
+ {n:'Coslada',c:'Este',e:'tramite',t:'En trámite.'},
+ {n:'Alcalá de Henares',c:'Este',e:'aviso',t:'Zona pacificada en el casco histórico; régimen ZBE en desarrollo.'},
+ {n:'Alcobendas',c:'Norte',e:'aviso',t:'ZBE anunciada, consultar ordenanza.'},
+ {n:'San Sebastián de los Reyes',c:'Norte',e:'tramite',t:'En trámite.'},
+ {n:'Tres Cantos',c:'Norte',e:'aviso',t:'Restricciones en zona centro.'},
+ {n:'Colmenar Viejo',c:'Norte',e:'tramite',t:'En trámite.'},
+ {n:'Collado Villalba',c:'Oeste',e:'tramite',t:'En trámite.'},
+ {n:'Las Rozas de Madrid',c:'Oeste',e:'tramite',t:'En trámite.'},
+ {n:'Majadahonda',c:'Oeste',e:'tramite',t:'En trámite.'},
+ {n:'Pozuelo de Alarcón',c:'Oeste',e:'tramite',t:'En trámite.'},
+ {n:'Boadilla del Monte',c:'Oeste',e:'tramite',t:'En trámite.'}
+];
+
+/* Cada zona arranca con su trazado aproximado; OSM lo sustituye al llegar */
+ZONAS.forEach(z=>{
+  z.geom = z.aprox ? [[z.aprox]] : null;   // [ [anillo_exterior, huecos...], ... ]
+  z.fuente = z.aprox ? 'aprox' : 'ninguna';
+});
+
+/* ============================================================
+   2. GEOMETRÍA
+   ============================================================ */
+function enAnillo(lat,lng,anillo){
+  let dentro=false;
+  for(let i=0,j=anillo.length-1;i<anillo.length;j=i++){
+    const yi=anillo[i][0],xi=anillo[i][1],yj=anillo[j][0],xj=anillo[j][1];
+    if(((yi>lat)!==(yj>lat)) && (lng<(xj-xi)*(lat-yi)/(yj-yi)+xi)) dentro=!dentro;
+  }
+  return dentro;
+}
+function enGeom(lat,lng,geom){
+  if(!geom) return false;
+  for(const poly of geom){
+    if(!enAnillo(lat,lng,poly[0])) continue;
+    let enHueco=false;
+    for(let h=1;h<poly.length;h++) if(enAnillo(lat,lng,poly[h])){enHueco=true;break;}
+    if(!enHueco) return true;
+  }
+  return false;
+}
+function distASegmento(lat,lng,a,b){
+  const k=Math.cos(lat*Math.PI/180);
+  const px=lng*111320*k, py=lat*110540;
+  const ax=a[1]*111320*k, ay=a[0]*110540;
+  const bx=b[1]*111320*k, by=b[0]*110540;
+  const dx=bx-ax, dy=by-ay, L=dx*dx+dy*dy;
+  let t=L===0?0:((px-ax)*dx+(py-ay)*dy)/L;
+  t=Math.max(0,Math.min(1,t));
+  return Math.hypot(px-(ax+t*dx), py-(ay+t*dy));
+}
+function distAlBorde(lat,lng,geom){
+  if(!geom) return Infinity;
+  let min=Infinity;
+  for(const poly of geom) for(const anillo of poly)
+    for(let i=0,j=anillo.length-1;i<anillo.length;j=i++)
+      min=Math.min(min,distASegmento(lat,lng,anillo[j],anillo[i]));
+  return min;
+}
+function evaluar(lat,lng){
+  const dentro=[],cerca=[];
+  for(const z of ZONAS){
+    if(!z.geom) continue;
+    if(enGeom(lat,lng,z.geom)) dentro.push({z,d:distAlBorde(lat,lng,z.geom)});
+    else cerca.push({z,d:distAlBorde(lat,lng,z.geom)});
+  }
+  cerca.sort((a,b)=>a.d-b.d);
+  const rango=x=>(x.z.id==='centro'||x.z.id==='eliptica')?0:(x.z.estado==='activa'?1:2);
+  dentro.sort((a,b)=>rango(a)-rango(b));
+  return {dentro,cerca};
+}
+function fmtDist(m){
+  if(!isFinite(m)) return '—';
+  return m<1000 ? Math.round(m/10)*10+' m' : (m/1000).toFixed(m<10000?1:0)+' km';
+}
+function etiquetaEstado(e){return e==='activa'?'Activa, se multa':e==='aviso'?'Activa en fase de aviso':'En trámite';}
+
+/* ============================================================
+   3. DESCARGA DE CONTORNOS EXACTOS (OpenStreetMap / Overpass)
+   ============================================================ */
+const ENDPOINTS=[
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
+];
+const BBOX='39.85,-4.65,41.25,-3.00';
+const CONSULTA=`[out:json][timeout:90];
+(
+  relation["boundary"="low_emission_zone"](${BBOX});
+  way["boundary"="low_emission_zone"](${BBOX});
+  relation["boundary"="limited_traffic_zone"](${BBOX});
+  way["boundary"="limited_traffic_zone"](${BBOX});
+);
+out geom;`;
+const CONSULTA_MADRID=`[out:json][timeout:90];
+relation["boundary"="administrative"]["admin_level"="8"]["name"="Madrid"](40.28,-3.92,40.68,-3.48);
+out geom;`;
+
+async function overpass(consulta){
+  let ultimo=null;
+  for(const url of ENDPOINTS){
+    try{
+      const r=await fetch(url,{method:'POST',body:'data='+encodeURIComponent(consulta),
+        headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      if(!r.ok){ultimo=new Error(url+' → '+r.status);continue;}
+      return await r.json();
+    }catch(e){ultimo=e;}
+  }
+  throw ultimo||new Error('Sin respuesta de Overpass');
+}
+
+/* Une los tramos sueltos de una relación en anillos cerrados */
+function cerrarAnillos(tramos){
+  const igual=(a,b)=>Math.abs(a[0]-b[0])<1e-7&&Math.abs(a[1]-b[1])<1e-7;
+  const pool=tramos.filter(t=>t.length>1).map(t=>t.slice());
+  const anillos=[];
+  while(pool.length){
+    let cur=pool.shift(), sigue=true;
+    while(sigue && !igual(cur[0],cur[cur.length-1])){
+      sigue=false;
+      for(let i=0;i<pool.length;i++){
+        const w=pool[i], fin=cur[cur.length-1], ini=cur[0];
+        if(igual(fin,w[0])){cur=cur.concat(w.slice(1));pool.splice(i,1);sigue=true;break;}
+        if(igual(fin,w[w.length-1])){cur=cur.concat(w.slice().reverse().slice(1));pool.splice(i,1);sigue=true;break;}
+        if(igual(ini,w[w.length-1])){cur=w.slice(0,-1).concat(cur);pool.splice(i,1);sigue=true;break;}
+        if(igual(ini,w[0])){cur=w.slice().reverse().slice(0,-1).concat(cur);pool.splice(i,1);sigue=true;break;}
+      }
+    }
+    if(cur.length>2) anillos.push(cur);
+  }
+  return anillos;
+}
+function elementoAGeom(el){
+  if(el.type==='way'){
+    if(!el.geometry) return null;
+    const a=el.geometry.map(p=>[p.lat,p.lon]);
+    return a.length>2?[[a]]:null;
+  }
+  if(el.type==='relation'){
+    const out=[],inn=[];
+    (el.members||[]).forEach(m=>{
+      if(m.type!=='way'||!m.geometry) return;
+      const a=m.geometry.map(p=>[p.lat,p.lon]);
+      (m.role==='inner'?inn:out).push(a);
+    });
+    const exteriores=cerrarAnillos(out), huecos=cerrarAnillos(inn);
+    if(!exteriores.length) return null;
+    // asigna cada hueco al exterior que lo contiene
+    return exteriores.map(ext=>{
+      const propios=huecos.filter(h=>enAnillo(h[0][0],h[0][1],ext));
+      return [ext,...propios];
+    });
+  }
+  return null;
+}
+function areaAprox(geom){
+  let a=0;
+  for(const poly of geom){
+    const r=poly[0], k=Math.cos(r[0][0]*Math.PI/180);
+    let s=0;
+    for(let i=0,j=r.length-1;i<r.length;j=i++)
+      s+=(r[j][1]*111320*k)*(r[i][0]*110540)-(r[i][1]*111320*k)*(r[j][0]*110540);
+    a+=Math.abs(s/2);
+  }
+  return a;
+}
+
+let estadoGeo={osm:0,total:0,error:null};
+
+async function cargarContornos(){
+  pintarChip('cargando');
+  // 3a. Zonas ZBE
+  try{
+    const datos=await overpass(CONSULTA);
+    const elems=(datos.elements||[]).filter(e=>e.tags&&(e.tags.boundary==='low_emission_zone'||e.tags.boundary==='limited_traffic_zone'));
+    const sinAsignar=[];
+    elems.forEach(el=>{
+      const geom=elementoAGeom(el);
+      if(!geom) return;
+      const nombre=(el.tags.name||el.tags['name:es']||'')+' '+(el.tags.operator||'')+' '+(el.tags['addr:city']||'');
+      const z=ZONAS.find(z=>z.osm&&z.osm.test(nombre));
+      if(z){
+        // si ya hay una geometría OSM, quédate con la mayor (evita subzonas sueltas)
+        if(z.fuente==='osm' && areaAprox(z.geom)>=areaAprox(geom)) return;
+        z.geom=geom; z.fuente='osm';
+        z.nombreOsm=el.tags.name||null;
+      }else if(el.tags.name){
+        sinAsignar.push({nombre:el.tags.name,geom,tags:el.tags});
+      }
+    });
+    // zonas mapeadas en OSM que no tenía en la lista
+    sinAsignar.forEach((s,i)=>{
+      ZONAS.push({
+        id:'osm'+i, nombre:s.nombre, zona:s.nombre, comarca:'Otros', estado:'activa',
+        desde:'Según OpenStreetMap', area:'—',
+        perimetro:'Contorno tomado de OpenStreetMap.',
+        reglas:'Consulta la ordenanza del municipio.', multa:'Consultar.',
+        web:s.tags.website||'https://www.comunidad.madrid/medio-ambiente/zonas-bajas-emisiones-zbe',
+        color:'#D6252B', geom:s.geom, fuente:'osm', calles:[]
+      });
+    });
+  }catch(e){ estadoGeo.error=e.message; }
+
+  // 3b. Término municipal de Madrid = Madrid ZBE
+  try{
+    const dm=await overpass(CONSULTA_MADRID);
+    const rels=(dm.elements||[]).filter(e=>e.type==='relation');
+    let mejor=null,mejorArea=0;
+    rels.forEach(r=>{
+      const g=elementoAGeom(r);
+      if(!g) return;
+      const a=areaAprox(g);
+      if(a>mejorArea){mejorArea=a;mejor=g;}
+    });
+    if(mejor){
+      const z=ZONAS.find(z=>z.id==='madrid');
+      z.geom=mejor; z.fuente='osm';
+    }
+  }catch(e){ if(!estadoGeo.error) estadoGeo.error=e.message; }
+
+  estadoGeo.total=ZONAS.filter(z=>z.geom).length;
+  estadoGeo.osm=ZONAS.filter(z=>z.fuente==='osm').length;
+  pintarChip();
+  redibujarZonas();
+}
+
+function pintarChip(modo){
+  const chips=[document.getElementById('chipGeo'),document.getElementById('chipGeo2')];
+  let clase='parcial',txt='';
+  if(modo==='cargando'){clase='';txt='Descargando contornos oficiales de OpenStreetMap…';}
+  else if(estadoGeo.osm===0){clase='malo';txt='Sin conexión con OpenStreetMap. Usando trazados aproximados.';}
+  else{
+    clase = estadoGeo.osm===estadoGeo.total?'ok':'parcial';
+    txt='<b>'+estadoGeo.osm+' de '+estadoGeo.total+'</b> zonas con contorno exacto de OpenStreetMap'
+      +(estadoGeo.osm<estadoGeo.total?'; el resto, trazado aproximado':'');
+  }
+  chips.forEach(c=>{if(c) c.innerHTML='<span class="punto '+clase+'"></span><span>'+txt+'</span>';});
+}
+
+/* ============================================================
+   4. PESTAÑAS Y MAPAS (inicialización perezosa: esto era el fallo)
+   ============================================================ */
+const TILES='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATRIB='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+let mapaP=null,mapaG=null,marcador=null,marcadorGps=null,circuloGps=null;
+let capasP=[],capasG=[];
+
+function crearMapa(divId,centro,zoom){
+  if(typeof L==='undefined'){
+    const d=document.getElementById(divId);
+    if(d && !d.querySelector('.sin-mapa'))
+      d.innerHTML='<div class="sin-mapa">No se ha podido cargar la librería del mapa. Abre el archivo en Chrome o Safari con conexión a internet; el buscador y el GPS siguen funcionando.</div>';
+    return null;
+  }
+  const m=L.map(divId,{zoomControl:divId==='mapaPrincipal'}).setView(centro,zoom);
+  L.tileLayer(TILES,{attribution:ATRIB,maxZoom:19}).addTo(m);
+  setTimeout(()=>m.invalidateSize(),120);
+  return m;
+}
+function dibujarEn(mapa,lista){
+  lista.forEach(c=>mapa.removeLayer(c));
+  lista.length=0;
+  ZONAS.forEach(z=>{
+    if(!z.geom) return;
+    const capa=L.polygon(z.geom,{
+      color:z.color, weight:z.peso||2.4, opacity:.95,
+      fillColor:z.color, fillOpacity:z.relleno!==undefined?z.relleno:.22,
+      dashArray:z.fuente==='aprox'?'7 6':null
+    }).addTo(mapa);
+    capa.bindPopup('<b>'+z.zona+'</b><br>'+etiquetaEstado(z.estado)
+      +'<br><span style="color:#9AA1A9">'+(z.fuente==='osm'?'Contorno exacto de OpenStreetMap':'Trazado aproximado')+'</span>'
+      +'<br><br><span style="color:#9AA1A9">'+z.perimetro+'</span>');
+    lista.push(capa);
+  });
+}
+function redibujarZonas(){
+  if(mapaP) dibujarEn(mapaP,capasP);
+  if(mapaG) dibujarEn(mapaG,capasG);
+}
+function abrirMapaPrincipal(){
+  if(!mapaP){
+    mapaP=crearMapa('mapaPrincipal',[40.35,-3.72],10);
+    if(mapaP){
+      dibujarEn(mapaP,capasP);
+      mapaP.on('click',e=>{
+        mostrarResultado(e.latlng.lat,e.latlng.lng,'Punto marcado en el mapa');
+        document.querySelector('nav button[data-tab="buscar"]').click();
+      });
+    }
+  }else mapaP.invalidateSize();
+}
+function abrirMapaGps(){
+  if(!mapaG){
+    mapaG=crearMapa('mapaGps',[40.3082,-3.7325],13);
+    if(mapaG){
+      dibujarEn(mapaG,capasG);
+      mapaG.on('click',e=>procesarPosicion(e.latlng.lat,e.latlng.lng,null,true));
+      const cont=document.getElementById('mapaGps');
+      cont.addEventListener('touchstart',()=>{seguir=false;},{passive:true});
+      cont.addEventListener('mousedown',()=>{seguir=false;});
+    }
+  }else mapaG.invalidateSize();
+}
+const tabs=document.querySelectorAll('nav button');
+tabs.forEach(b=>b.addEventListener('click',()=>{
+  tabs.forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('main > section').forEach(s=>{s.hidden = s.id!=='tab-'+b.dataset.tab;});
+  if(b.dataset.tab==='mapa') requestAnimationFrame(abrirMapaPrincipal);
+  if(b.dataset.tab==='gps')  requestAnimationFrame(abrirMapaGps);
+}));
+document.getElementById('btnRecargar').addEventListener('click',cargarContornos);
+
+/* ============================================================
+   5. BUSCADOR
+   ============================================================ */
+const q=document.getElementById('q'), sug=document.getElementById('sug');
+const msgBuscar=document.getElementById('msgBuscar'), resultado=document.getElementById('resultado');
+let temporizador=null;
+function pintarMsg(el,t,err){el.innerHTML=t?'<div class="msg'+(err?' error':'')+'">'+t+'</div>':'';}
+
+async function geocodificar(texto){
+  const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=es&addressdetails=1'
+    +'&viewbox=-4.65,41.25,-3.00,39.85&bounded=1&q='+encodeURIComponent(texto);
+  const r=await fetch(url,{headers:{'Accept-Language':'es'}});
+  if(!r.ok) throw new Error('Nominatim '+r.status);
+  return r.json();
+}
+q.addEventListener('input',()=>{
+  clearTimeout(temporizador);
+  const t=q.value.trim();
+  if(t.length<3){sug.innerHTML='';return;}
+  temporizador=setTimeout(async()=>{
+    try{
+      const datos=await geocodificar(t);
+      sug.innerHTML='';
+      datos.slice(0,6).forEach(d=>{
+        const li=document.createElement('li'); li.setAttribute('role','option');
+        const a=d.address||{}, muni=a.city||a.town||a.village||a.municipality||'';
+        li.innerHTML='<strong>'+(d.name||d.display_name.split(',')[0])+'</strong><small>'
+          +(muni?muni+' · ':'')+d.display_name.split(',').slice(1,3).join(',').trim()+'</small>';
+        li.addEventListener('click',()=>{
+          q.value=d.name||d.display_name.split(',')[0]; sug.innerHTML='';
+          mostrarResultado(+d.lat,+d.lon,d.display_name);
+        });
+        sug.appendChild(li);
+      });
+    }catch(e){sug.innerHTML='';}
+  },350);
+});
+document.getElementById('btnBuscar').addEventListener('click',lanzarBusqueda);
+q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();lanzarBusqueda();}});
+
+async function lanzarBusqueda(){
+  const t=q.value.trim();
+  if(!t){pintarMsg(msgBuscar,'Escribe una calle y el municipio, por ejemplo «Calle Madrid, Getafe».');return;}
+  pintarMsg(msgBuscar,'<span class="cargando"></span>Buscando la dirección…');
+  sug.innerHTML='';
+  try{
+    const datos=await geocodificar(t);
+    if(!datos.length){pintarMsg(msgBuscar,'No encuentro esa dirección. Añade el municipio: «Calle Real, Parla».',true);return;}
+    pintarMsg(msgBuscar,''); mostrarResultado(+datos[0].lat,+datos[0].lon,datos[0].display_name);
+  }catch(e){
+    pintarMsg(msgBuscar,'No he podido conectar con el buscador de direcciones. Prueba a tocar el punto en el mapa.',true);
+  }
+}
+function insignia(z){
+  return '<span class="fuente '+(z.fuente==='osm'?'osm':'aprox')+'">'+(z.fuente==='osm'?'contorno exacto':'aprox')+'</span>';
+}
+function mostrarResultado(lat,lng,etiqueta){
+  const {dentro,cerca}=evaluar(lat,lng);
+  const corto=(etiqueta||'').split(',').slice(0,3).join(',');
+  let html='';
+  if(dentro.length){
+    const z=dentro[0].z, tramite=z.estado==='tramite';
+    html+='<div class="veredicto '+(tramite?'duda':'dentro')+'">'
+      +'<div class="cabeza"><div class="estado">'+(tramite?'Zona prevista':'Dentro de la ZBE')+'</div>'
+      +'<div class="sub">'+corto+'</div></div><div class="doble-linea"></div><div class="cuerpo">';
+    dentro.forEach(({z})=>{
+      html+='<div class="dato"><span>Zona</span><span>'+z.zona+insignia(z)+'</span></div>'
+        +'<div class="dato"><span>Estado</span><span>'+etiquetaEstado(z.estado)+'</span></div>'
+        +'<div class="dato"><span>En vigor</span><span>'+z.desde+'</span></div>'
+        +'<div class="dato"><span>Quién entra</span><span>'+z.reglas+'</span></div>'
+        +'<div class="dato"><span>Sanción</span><span>'+z.multa+'</span></div>';
+    });
+    html+='<p class="vacio" style="margin-top:10px">Perímetro oficial: '+dentro[0].z.perimetro+'</p></div></div>';
+  }else{
+    const c=cerca[0], c2=cerca[1];
+    html+='<div class="veredicto fuera"><div class="cabeza">'
+      +'<div class="estado">Fuera de toda ZBE</div><div class="sub">'+corto+'</div></div>'
+      +'<div class="doble-linea verde"></div><div class="cuerpo">'
+      +'<div class="dato"><span>ZBE más cercana</span><span>'+c.z.zona+insignia(c.z)+'</span></div>'
+      +'<div class="dato"><span>Distancia al límite</span><span>'+fmtDist(c.d)+'</span></div>'
+      +(c2?'<div class="dato"><span>Siguiente</span><span>'+c2.z.zona+' · '+fmtDist(c2.d)+'</span></div>':'')
+      +'</div></div>';
+  }
+  resultado.innerHTML=html;
+  resultado.scrollIntoView({behavior:'smooth',block:'nearest'});
+  if(mapaP){
+    if(marcador) mapaP.removeLayer(marcador);
+    marcador=L.circleMarker([lat,lng],{radius:8,color:'#fff',weight:3,fillColor:'#2E6FD9',fillOpacity:1}).addTo(mapaP);
+    mapaP.setView([lat,lng],15);
+  }
+}
+document.getElementById('btnAqui').addEventListener('click',()=>{
+  if(!navigator.geolocation){pintarMsg(msgBuscar,'Este navegador no da acceso a la ubicación.',true);return;}
+  pintarMsg(msgBuscar,'<span class="cargando"></span>Leyendo tu posición…');
+  navigator.geolocation.getCurrentPosition(p=>{
+    pintarMsg(msgBuscar,''); mostrarResultado(p.coords.latitude,p.coords.longitude,'Tu posición actual');
+  },err=>pintarMsg(msgBuscar,'No he podido leer la ubicación ('+err.message+'). Abre el archivo en el navegador y acepta el permiso.',true),
+  {enableHighAccuracy:true,timeout:12000});
+});
+document.getElementById('btnGetafe').addEventListener('click',()=>{
+  q.value='Plaza de la Constitución, Getafe';
+  mostrarResultado(40.3082,-3.7325,'Plaza de la Constitución, Getafe');
+});
+const atajos=document.getElementById('atajos');
+ZONAS.filter(z=>z.comarca==='Sur'&&z.calles&&z.calles.length).forEach(z=>{
+  z.calles.slice(0,4).forEach(c=>{
+    const b=document.createElement('button'); b.className='btn sec';
+    b.style.cssText='font-size:12.5px;padding:8px 11px;border-radius:99px';
+    b.textContent=c+' · '+z.nombre;
+    b.addEventListener('click',()=>{q.value=c+', '+z.nombre;lanzarBusqueda();});
+    atajos.appendChild(b);
+  });
+});
+
+/* ============================================================
+   6. GPS
+   ============================================================ */
+const banner=document.getElementById('gpsBanner'), gpsEstado=document.getElementById('gpsEstado');
+const gpsZona=document.getElementById('gpsZona'), gpsMetrica=document.getElementById('gpsMetrica');
+const msgGps=document.getElementById('msgGps'), btnGps=document.getElementById('btnGps');
+const btnCentrar=document.getElementById('btnCentrar'), registro=document.getElementById('registro');
+const registroVacio=document.getElementById('registroVacio');
+let watchId=null,estadoPrevio=null,zonaPrevia=null,avisoCerca=false,seguir=true,wakeLock=null;
+
+function pitar(veces){
+  if(!document.getElementById('optSonido').checked) return;
+  try{
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    for(let i=0;i<veces;i++){
+      const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*0.22;
+      o.type='square'; o.frequency.value=veces>1?880:620;
+      g.gain.setValueAtTime(0.0001,t);
+      g.gain.exponentialRampToValueAtTime(0.25,t+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+0.16);
+      o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+0.18);
+    }
+    setTimeout(()=>ctx.close(),veces*260+400);
+  }catch(e){}
+}
+function vibrar(p){if(document.getElementById('optVibrar').checked&&navigator.vibrate)navigator.vibrate(p);}
+function anotar(t){
+  registroVacio.hidden=true;
+  const li=document.createElement('li'),h=new Date();
+  li.innerHTML='<time>'+String(h.getHours()).padStart(2,'0')+':'+String(h.getMinutes()).padStart(2,'0')+'</time><span>'+t+'</span>';
+  registro.prepend(li);
+  while(registro.children.length>12) registro.lastChild.remove();
+}
+function procesarPosicion(lat,lng,precision,simulada){
+  const {dentro,cerca}=evaluar(lat,lng);
+  const umbral=document.getElementById('optCerca').checked?300:0;
+  let estado,zona=null,metrica='';
+  if(dentro.length){
+    estado='dentro'; zona=dentro[0].z;
+    metrica='A '+fmtDist(dentro[0].d)+' del borde interior.';
+  }else if(cerca.length&&umbral&&cerca[0].d<=umbral){
+    estado='cerca'; zona=cerca[0].z; metrica='A '+fmtDist(cerca[0].d)+' del límite.';
+  }else{
+    estado='fuera'; zona=cerca[0]?cerca[0].z:null;
+    metrica=zona?zona.zona+' a '+fmtDist(cerca[0].d)+'.':'';
+  }
+  banner.className='gps-banner '+estado;
+  if(estado==='dentro'){gpsEstado.textContent='Estás dentro';gpsZona.textContent=zona.zona+' · '+etiquetaEstado(zona.estado);}
+  else if(estado==='cerca'){gpsEstado.textContent='Límite cerca';gpsZona.textContent='Vas a entrar en '+zona.zona;}
+  else{gpsEstado.textContent='Vía libre';gpsZona.textContent='Fuera de cualquier zona de bajas emisiones';}
+  gpsMetrica.textContent=metrica+(precision?' · precisión ±'+Math.round(precision)+' m':(simulada?' · posición simulada':''));
+
+  const clave=zona?zona.id:null;
+  if(estado==='dentro'&&(estadoPrevio!=='dentro'||zonaPrevia!==clave)){
+    banner.classList.add('parpadeo'); setTimeout(()=>banner.classList.remove('parpadeo'),4200);
+    pitar(3); vibrar([260,110,260,110,260]); anotar('Entras en '+zona.zona); avisoCerca=false;
+  }else if(estado==='fuera'&&estadoPrevio==='dentro'){
+    const ant=ZONAS.find(z=>z.id===zonaPrevia);
+    pitar(1); vibrar([160]); anotar('Sales de '+(ant?ant.zona:'la zona')); avisoCerca=false;
+  }else if(estado==='cerca'&&estadoPrevio!=='cerca'&&!avisoCerca){
+    pitar(1); vibrar([120,80,120]); anotar('Te acercas a '+zona.zona); avisoCerca=true;
+  }
+  if(estado==='fuera') avisoCerca=false;
+  estadoPrevio=estado; zonaPrevia=clave;
+
+  if(mapaG){
+    if(!marcadorGps){
+      marcadorGps=L.circleMarker([lat,lng],{radius:9,color:'#fff',weight:3,fillColor:'#2E6FD9',fillOpacity:1}).addTo(mapaG);
+      circuloGps=L.circle([lat,lng],{radius:precision||25,color:'#2E6FD9',weight:1,fillOpacity:.08}).addTo(mapaG);
+    }else{
+      marcadorGps.setLatLng([lat,lng]); circuloGps.setLatLng([lat,lng]).setRadius(precision||25);
+    }
+    if(seguir) mapaG.setView([lat,lng],Math.max(mapaG.getZoom(),15));
+  }
+}
+btnGps.addEventListener('click',async()=>{
+  if(watchId!==null){
+    navigator.geolocation.clearWatch(watchId); watchId=null;
+    btnGps.textContent='Empezar a vigilar'; btnGps.className='btn rojo';
+    btnCentrar.disabled=true; banner.className='gps-banner off';
+    gpsEstado.textContent='GPS apagado'; gpsZona.textContent='Vigilancia detenida.'; gpsMetrica.textContent='';
+    estadoPrevio=null;
+    if(wakeLock){try{await wakeLock.release();}catch(e){} wakeLock=null;}
+    return;
+  }
+  if(!navigator.geolocation){pintarMsg(msgGps,'Este navegador no permite geolocalización.',true);return;}
+  pintarMsg(msgGps,'<span class="cargando"></span>Buscando satélites…');
+  pitar(1);
+  watchId=navigator.geolocation.watchPosition(p=>{
+    pintarMsg(msgGps,''); procesarPosicion(p.coords.latitude,p.coords.longitude,p.coords.accuracy,false);
+  },err=>pintarMsg(msgGps,'No hay señal de ubicación: '+err.message+'. Si lo ves dentro de otra app, ábrelo en Chrome o Safari y acepta el permiso.',true),
+  {enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+  btnGps.textContent='Parar'; btnGps.className='btn sec'; btnCentrar.disabled=false;
+  if(document.getElementById('optPantalla').checked&&'wakeLock' in navigator){
+    try{wakeLock=await navigator.wakeLock.request('screen');}catch(e){}
+  }
+});
+btnCentrar.addEventListener('click',()=>{seguir=true;if(marcadorGps&&mapaG)mapaG.setView(marcadorGps.getLatLng(),16);});
+
+/* ============================================================
+   7. LISTADO DE MUNICIPIOS
+   ============================================================ */
+const lista=document.getElementById('listaMunicipios');
+const orden={'Sur':0,'Capital':1,'Este':2,'Norte':3,'Oeste':4,'Otros':5};
+[...ZONAS.map(z=>({n:z.nombre,c:z.comarca,e:z.estado,zona:z})),
+ ...PENDIENTES.map(p=>({n:p.n,c:p.c,e:p.e,texto:p.t}))]
+.sort((a,b)=>(orden[a.c]-orden[b.c])||a.n.localeCompare(b.n))
+.forEach((f,i)=>{
+  const cont=document.createElement('div'); cont.className='muni';
+  const id='det'+i;
+  const est=f.e==='activa'?'activa':f.e==='aviso'?'aviso':'tramite';
+  const txt=f.e==='activa'?'Activa':f.e==='aviso'?'Aviso':'En trámite';
+  cont.innerHTML='<button class="muni-cab" aria-expanded="false" aria-controls="'+id+'">'
+    +'<span class="chevron">▶</span><span class="nom">'+f.n+'</span>'
+    +'<span class="pill '+est+'">'+txt+'</span></button><div class="muni-det" id="'+id+'" hidden></div>';
+  const det=cont.querySelector('.muni-det');
+  if(f.zona){
+    const z=f.zona;
+    det.innerHTML='<p><strong>Zona:</strong> '+z.zona+'</p><p><strong>En vigor:</strong> '+z.desde+'</p>'
+      +'<p><strong>Superficie:</strong> '+z.area+'</p><p><strong>Perímetro:</strong> '+z.perimetro+'</p>'
+      +'<p><strong>Quién entra:</strong> '+z.reglas+'</p><p><strong>Sanción:</strong> '+z.multa+'</p>'
+      +'<p><a href="'+z.web+'" target="_blank" rel="noopener">Web municipal</a></p>';
+  }else{
+    det.innerHTML='<p>'+f.texto+'</p><p>Comarca: '+f.c+'. Municipio obligado a implantar ZBE por superar los 50.000 habitantes.</p>';
+  }
+  const btn=cont.querySelector('.muni-cab');
+  btn.addEventListener('click',()=>{const ab=btn.getAttribute('aria-expanded')==='true';btn.setAttribute('aria-expanded',!ab);det.hidden=ab;});
+  lista.appendChild(cont);
+});
+
+/* ============================================================
+   8. ARRANQUE
+   ============================================================ */
+cargarContornos();
+</script>
+</body>
+</html>
